@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Surprise For You</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;color:#fff4d6;user-select:none}
+body{background:linear-gradient(160deg,#0b1030,#1d1b5e 55%,#43206e)}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;overflow-y:auto;justify-content:safe center}
+.screen.on{display:flex;animation:in .5s ease}
+@keyframes in{from{opacity:0;transform:translateY(16px)}}
+h1{font-size:clamp(28px,8vw,44px);line-height:1.15}
+p{font-size:17px;line-height:1.6}
+button{font:inherit;cursor:pointer;border:0;background:#ffc94a;color:#1d1b5e;font-weight:700;font-size:18px;padding:14px 34px;border-radius:99px;box-shadow:0 6px 18px #ffc94a55}
+input{font:inherit;font-size:28px;text-align:center;width:180px;padding:10px;border-radius:14px;border:3px solid #ffc94a;background:#fff8e7;color:#1d1b5e;user-select:text}
+form{display:flex;flex-direction:column;align-items:center;gap:16px}
+#question{font-size:clamp(34px,11vw,56px)}
+#hint{min-height:1.6em;color:#ffc94a}
+body.open{background:linear-gradient(160deg,#5c0a2e,#b4235a 55%,#ff9a76)}
+body.open .card{background:#fff1f3;color:#5c0a2e}
+body.open button{background:#fff1f3;color:#b4235a}
+#photo{position:relative}
+#cover{position:absolute;inset:0;width:100%;border-radius:0;font-size:22px;line-height:1.5;transition:opacity .8s,transform .8s}
+body.open #cover{background:repeating-linear-gradient(45deg,#b4235a 0 18px,#c93a6d 18px 36px);color:#fff}
+#cover.gone{opacity:0;transform:scale(1.3);pointer-events:none}
+#mute{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:3;display:none;padding:8px 14px;font-size:20px}
+#photo{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;margin-top:18px;border:3px dashed #e0668a;border-radius:14px;overflow:hidden;font-weight:700}
+#photo img{width:100%;height:100%;object-fit:cover}
+.card{background:#fff8e7;color:#1d1b5e;border-radius:18px;padding:28px 24px;width:min(440px,100%);max-height:72vh;overflow-y:auto;box-shadow:0 16px 40px #0006}
+.card h2{margin-bottom:14px;font-size:24px}
+#msg{white-space:pre-line;font-family:Georgia,serif;min-height:8em;text-align:left}
+#sign{margin-top:16px;text-align:right;font-style:italic;font-family:Georgia,serif}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<section class="screen on" id="start">
+  <h1>Pop Quiz! ✏️<br>Math Test</h1>
+  <p>Answer all the questions correctly.<br>No calculators allowed 😜</p>
+  <button id="play">Start test</button>
+</section>
+
+<section class="screen" id="quiz">
+  <p id="count"></p>
+  <h1 id="question"></h1>
+  <form id="form" autocomplete="off">
+    <input id="answer" inputmode="numeric" aria-label="Your answer">
+    <button>Submit</button>
+  </form>
+  <p id="hint" aria-live="polite"></p>
+</section>
+
+<section class="screen" id="ask">
+  <h1>Correct! It's 23 ✅</h1>
+  <p>Bonus question:<br><b>What's in 23?</b> 🤔</p>
+  <button id="tell">Tell me</button>
+</section>
+
+<section class="screen" id="letter">
+  <div class="card">
+    <h2>Happy 4 years to us mahalll🫶🫶🫶<br><span id="name"></span> </h2>
+    
+    <p id="msg"></p>
+    <p id="sign"></p>
+    <div id="photo">
+      <span id="empty">📷 Our photo goes here</span>
+      <img id="pic" alt="Our photo">
+      <button id="cover" type="button">🎁<br>Your gift<br>Tap to reveal</button>
+    </div>
+  </div>
+  <button id="again">Play again</button>
+</section>
+
+<button id="mute" aria-label="Music on or off">🔊</button>
+
+<script>
+/* ====== EDIT THESE ====== */
+const HER_NAME = "";
+const FROM = "";
+const QUESTIONS = [   // [question, answer]; keep the last answer 23
+  ["7 + 5", 12],
+  ["9 × 3", 27],
+  ["48 ÷ 6", 8],
+  ["15 × 2 − 11", 19],
+  ["(6 × 6) − (26 ÷ 2)", 23]
+];
+const MESSAGE = `Happy anniversary'nt, gaaa jjmon sa ta ron tagsa ra bitaw HAHAHAHA.
+
+Thank you for all and all, for staying through the good times and bad times char, for understanding, supporting, and etc.
+Ikaw ang reason sa akong pag paningkamot and else.
+Goodluck next year, wa sa imo bana mo tabang kay ojt naman hehe.
+I love you so so much mwa mwaa.
+  
+Mao ra ni mahatag nako nimo ron hehe.`;
+const PHOTO = "photo.jpg";   // put your photo file beside this page
+const SONG = "to-the-bone.mp3";   // put your song file beside this page; the built-in tune plays if it is missing
+/* ======================== */
+
+const $ = id => document.getElementById(id);
+const c = $("c"), x = c.getContext("2d");
+let W, H, bits = [], last = 0, typer, n = 0;
+
+$("name").textContent = HER_NAME;
+$("sign").textContent = FROM;
+
+function size(){
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  c.width = W*d; c.height = H*d;
+  x.setTransform(d,0,0,d,0,0);
+}
+addEventListener("resize", size); size();
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+}
+
+function emoji(t, a, b, s){
+  x.font = s + "px serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillStyle = "#000"; x.fillText(t, a, b);
+}
+
+function burst(a, b, n){
+  for (let i=0;i<n;i++) bits.push({x:a, y:b, vx:(Math.random()-.5)*420, vy:-Math.random()*420, life:1.4,
+    t:["✨","⭐","🎉","🌟"][i%4]});
+}
+
+function ask(){
+  $("count").textContent = "Question " + (n+1) + " of " + QUESTIONS.length;
+  $("question").textContent = QUESTIONS[n][0] + " = ?";
+  $("answer").value = "";
+  $("hint").textContent = "";
+  $("answer").focus();
+}
+
+$("play").onclick = () => { n = 0; show("quiz"); ask(); };
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const v = $("answer").value.trim();
+  if (v === "" || Number(v) !== QUESTIONS[n][1]){
+    $("hint").textContent = "Hmm, not quite. Try again 😉";
+    $("answer").select();
+    return;
+  }
+  burst(W/2, H/2, 20);
+  if (++n < QUESTIONS.length) ask();
+  else { $("answer").blur(); show("ask"); }
+};
+
+$("pic").onload = () => $("empty").hidden = true;
+$("pic").onerror = () => $("pic").hidden = true;
+$("pic").src = PHOTO;
+$("cover").onclick = e => {
+  $("cover").classList.add("gone");
+  const b = e.currentTarget.getBoundingClientRect();
+  burst(b.left + b.width/2, b.top + b.height/2, 60);
+};
+
+// music: your song if set, otherwise a soft music-box loop
+let audio, song, timer, step = 0, muted = false;
+const TUNE = [523,659,784,659, 440,523,659,523, 349,440,523,440, 392,494,587,494];
+function note(){
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = TUNE[step++ % TUNE.length];
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(.12, t+.02);
+  g.gain.exponentialRampToValueAtTime(.0001, t+1.2);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t+1.3);
+}
+function tune(){
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  if (!timer) timer = setInterval(note, 420);
+}
+let noSong = !SONG;
+function music(){
+  $("mute").style.display = "block";
+  if (muted) return;
+  // create audio during the tap so phones allow the fallback tune
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  if (noSong) return tune();
+  song = song || Object.assign(new Audio(SONG), {loop:true});
+  song.play().catch(() => { noSong = true; if (!muted) tune(); });
+}
+function stopMusic(){
+  clearInterval(timer); timer = null;
+  if (song){ song.pause(); song.currentTime = 0; }
+}
+$("mute").onclick = () => {
+  muted = !muted;
+  $("mute").textContent = muted ? "🔇" : "🔊";
+  if (!muted) return music();
+  clearInterval(timer); timer = null;
+  if (song) song.pause();
+};
+
+$("tell").onclick = () => {
+  $("cover").classList.remove("gone");
+  document.body.classList.add("open");
+  music();
+  show("letter");
+  burst(W/2, H/2, 60);
+  const chars = Array.from(MESSAGE);
+  let i = 0;
+  $("msg").textContent = "";
+  clearInterval(typer);
+  typer = setInterval(() => {
+    $("msg").textContent += chars[i++] || "";
+    if (i >= chars.length) clearInterval(typer);
+  }, 35);
+};
+
+$("again").onclick = () => { clearInterval(typer); stopMusic(); $("mute").style.display = "none"; document.body.classList.remove("open"); show("start"); };
+
+function loop(now){
+  const dt = Math.min((now-last)/1000, .05); last = now;
+  x.clearRect(0,0,W,H);
+  bits = bits.filter(b => {
+    b.life -= dt; b.vy += 500*dt; b.x += b.vx*dt; b.y += b.vy*dt;
+    x.globalAlpha = Math.max(0, Math.min(1, b.life));
+    emoji(b.t, b.x, b.y, 22);
+    x.globalAlpha = 1;
+    return b.life > 0;
+  });
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
